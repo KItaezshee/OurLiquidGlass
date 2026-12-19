@@ -32,13 +32,13 @@ Each row holds four 32-bit floats. Names below match the C++ Lens structure. The
 | 80 | bend, depth, adapt, panel | Refraction, depth, luminance response and panel weight |
 | 96 | saturation, sheen, stroke, material | Colour and edge controls. Material 0 uses t0, 1 uses t0 and t1, 2 uses opaque tint. |
 | 112 | sampleDX, sampleDY, rimSoftness, rimMix | Source offset in pixels and rim controls |
-| 128 | prism, iris, reserved0, reserved1 | Prism weight, iridescence and two zeros |
+| 128 | prism, iris, reserved0, reserved1 | Prism weight, iridescence, optical role and clear-coat mode. Keep both reserved fields at zero for legacy Prism; pureLens sets them to 1 and 5. |
 | 144 | wing, wingHeight, wingRadius, baseHeight | Right extension width, total extension height, radius and base bar height |
 | 160 | overlap, phase, artX, artY | Overlap, host progress metadata and artwork centre relative to the combined bottom-right corner |
 | 176 | artR, artG, artB, artSize | Display-space RGB from 0 to 1 and artwork size in pixels. Set size to zero to disable reflection. |
-| 192 | response, unit, freeGlass, padding151 | Enhanced optics weight, DPI scale, adaptive output opacity switch and zero |
+| 192 | response, unit, freeGlass, padding151 | Enhanced optics weight, DPI scale, adaptive output opacity switch, family and paper haze. For the unjoined Pure Lens use 1 + haze (0–1); Prism keeps zero. |
 
-Use positive dimensions. Start with `ourglass::prism(cx, cy, width, height, radius, dpiScale, light)`. Geometry is already in pixels. A DPI scale of 1.5 corresponds to 150%. The scale adjusts frost and fine optical details. The preset uses the dark tint unless light is true.
+Use positive dimensions. For the main Dock use `ourglass::pureLens(cx, cy, width, height, radius, dpiScale, light, haze)`. The last three arguments default to 1, false and 0.04. It packs the 1.53.11 unjoined Dock recipe under the Clean Lens preset, with an explicit caller-supplied radius rather than computing a radius from a Dock setting. The two profiles share the same 208-byte layout as version 1.0; the header `OurLiquidGlass.h` includes the new portable `OurLiquidGlassLens.h`. Rebuild clients with both files and update the shader alongside them. For the original look use `ourglass::prism(cx, cy, width, height, radius, dpiScale, light)`. Geometry is already in pixels. A DPI scale of 1.5 corresponds to 150%. The scale adjusts frost and fine optical details. The preset uses the dark tint unless light is true.
 
 ## Geometry and interaction
 
@@ -52,14 +52,14 @@ Set sampleDX and sampleDY to zero when source and viewport share an origin. For 
 
 The sample adapter creates its own D3D11 device and uses its immediate context. Create all views on that device and keep rendering on one thread. Use a fresh Pipeline for a retry. The adapter changes pipeline bindings and does not restore prior state. If your engine already owns the device, bind the standalone HLSL through the engine.
 
-Reuse SoftBackdrop across frames. Set `blur.dirty = true` whenever the input image changes. The example uses a fixed background. The optional D2D filter accepts up to 4,194,304 pixels. To skip it or recover from a filter error, pass a null soft view and set material to 0. Only the offline example reads the result back to the CPU.
+Reuse SoftBackdrop across frames. Set `blur.dirty = true` whenever the input image changes. The example uses a fixed background and calculates its sRGB-byte Gaussian explicitly for repeatable input across rendering backends. In an application using the optional Direct2D filter, the corresponding main-Dock sigma is 1.85 × lens.frost. The optional D2D filter accepts up to 4,194,304 pixels. To skip it or recover from a filter error, pass a null soft view and set material to 0. Only the offline example reads the result back to the CPU.
 
 ## Reference
 
-The embedded HLSL from Min Dock 1.51 and Min Island 1.4 was extracted without changing the source. SHA-256 with LF line endings and no BOM
+The shader is the complete, unchanged `shader80` material from Min Dock 1.53.11 (LF ending, no BOM). Min Dock 1.53.12's Spotlight-specific CPU transfer is not part of this shared shader. SHA-256:
 
 ```text
-bc381bc8f78e1979507bd77b4481ed9823098f3885ba7251c8c874448a1a31c5
+2fcff27daff4bc6e9933a5a1376e2471ca62be19973193f53c3d7c68bf62f3b4
 ```
 
-The example values at the beginning of that file describe the original nine-row layout. Always use the thirteen-row layout above for this release.
+The example values at the beginning of that historical shader comment list only nine rows. Use the complete thirteen-row layout above. This library accepts application-provided scene textures; it never obtains a desktop frame itself. The lighting role codes for other Min Dock surfaces are internal to the shader, not presets promised by this API.
